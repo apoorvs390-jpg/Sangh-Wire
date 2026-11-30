@@ -157,9 +157,16 @@ async function handler(req) {
   async function runQueries(queries, errors, siteTerms = [], prog = {}, bingQueries = []) {
     const collected = [];
     const tasks = [];
-    for (const { q, hl, trust } of queries)
+    // priority sources (ANI, IANS, UNI, PTI, Samvad, BBC Hindi, Caravan) go first so the time budget never cuts them off
+    const prioFirst = (arr) => [...arr.filter((x) => x.prio), ...arr.filter((x) => !x.prio)];
+    const pq = prioFirst(queries), pb = prioFirst(bingQueries);
+    for (const { q, hl, trust, prio } of pq.filter((x) => x.prio))
       tasks.push(() => searchRss(q, hl, errors, !!trust).then((r) => { collected.push(...r); }));
-    for (const { q, hl, trust } of bingQueries)
+    for (const { q, hl, trust } of pb.filter((x) => x.prio))
+      tasks.push(() => searchBing(q, hl, errors, !!trust).then((r) => { collected.push(...r); }));
+    for (const { q, hl, trust } of pq.filter((x) => !x.prio))
+      tasks.push(() => searchRss(q, hl, errors, !!trust).then((r) => { collected.push(...r); }));
+    for (const { q, hl, trust } of pb.filter((x) => !x.prio))
       tasks.push(() => searchBing(q, hl, errors, !!trust).then((r) => { collected.push(...r); }));
     for (const base of DIRECT_SITES) for (const term of siteTerms)
       tasks.push(() => searchSite(base, term, errors).then((r) => { collected.push(...r); }));
